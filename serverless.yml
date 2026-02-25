@@ -1,0 +1,26 @@
+service: gmail-proxy
+
+provider:
+  name: aws
+  runtime: python3.11
+  region: us-east-1
+  memorySize: 128
+  timeout: 30
+  environment:
+    GMAIL_CLIENT_ID: ${env:GMAIL_CLIENT_ID}
+    GMAIL_CLIENT_SECRET: ${env:GMAIL_CLIENT_SECRET}
+    GMAIL_REFRESH_TOKEN: ${env:GMAIL_REFRESH_TOKEN}
+    API_SECRET: ${env:API_SECRET}
+
+functions:
+  email-action:
+    handler: handler.email_action
+    events:
+      - http:
+          path: /email
+          method: post
+          cors: true
+
+custom:
+  pythonRequirements:
+    slim: true

@@ -1,0 +1,15 @@
+{
+  "name": "gmail-proxy",
+  "version": "1.0.0",
+  "description": "A minimal AWS Lambda that provides controlled Gmail actions (archive, unarchive, label management) via HTTP API.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "serverless-python-requirements": "^6.1.2"
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "/Users/ryanauger/Repos/GmailAPI/gmail-proxy/serverless.yml": {
+    "versionFramework": "4.33.0",
+    "servicePath": "/Users/ryanauger/Repos/GmailAPI/gmail-proxy/serverless.yml",
+    "serviceConfigFileName": "serverless.yml",
+    "service": {
+      "service": "gmail-proxy",
+      "provider": {
+        "name": "aws",
+        "runtime": "python3.11",
+        "region": "us-east-1",
+        "memorySize": 128,
+        "timeout": 30,
+        "environment": {
+          "GMAIL_CLIENT_ID": "${env:GMAIL_CLIENT_ID}",
+          "GMAIL_CLIENT_SECRET": "<REDACTED>",
+          "GMAIL_REFRESH_TOKEN": "<REDACTED>",
+          "API_SECRET": "<REDACTED>"
+        }
+      },
+      "functions": {
+        "email-action": {
+          "handler": "handler.email_action",
+          "events": [
+            {
+              "http": {
+                "path": "/email",
+                "method": "post",
+                "cors": true
+              }
+            }
+          ]
+        }
+      },
+      "custom": {
+        "pythonRequirements": {
+          "slim": true
+        }
+      }
+    },
+    "provider": {
+      "name": "aws",
+      "runtime": "python3.11",
+      "region": "us-east-1",
+      "memorySize": 128,
+      "timeout": 30,
+      "environment": {
+        "GMAIL_CLIENT_ID": "${env:GMAIL_CLIENT_ID}",
+        "GMAIL_CLIENT_SECRET": "<REDACTED>",
+        "GMAIL_REFRESH_TOKEN": "<REDACTED>",
+        "API_SECRET": "<REDACTED>"
+      }
+    },
+    "dashboard": {
+      "isEnabledForService": false,
+      "requiredAuthentication": false,
+      "orgFeaturesInUse": null,
+      "orgObservabilityIntegrations": null,
+      "serviceAppId": null,
+      "serviceProvider": null,
+      "instanceParameters": null
+    },
+    "error": {
+      "message": "Cannot resolve '${env:GMAIL_CLIENT_ID}' variable at 'provider.environment.GMAIL_CLIENT_ID'. No value is available for this variable, and no default value was provided. Please check your variable definitions or provide a default value.",
+      "stack": "Error: Cannot resolve '${env:GMAIL_CLIENT_ID}' variable at 'provider.environment.GMAIL_CLIENT_ID'. No value is available for this variable, and no default value was provided. Please check your variable definitions or provide a default value.\n    at _ResolverManager.resolve (file:///Users/ryanauger/.serverless/releases/4.33.0/package/dist/sf-core.js:897:32354)\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\n    at async #handlePlaceholderNode (file:///Users/ryanauger/.serverless/releases/4.33.0/package/dist/sf-core.js:897:30532)\n    at async file:///Users/ryanauger/.serverless/releases/4.33.0/package/dist/sf-core.js:897:28376\n    at async processNodeAndHandleCompletion (file:///Users/ryanauger/.serverless/releases/4.33.0/package/dist/sf-core.js:897:16763)",
+      "code": "MISSING_VARIABLE_RESULT"
+    },
+    "serviceRawFile": "service: gmail-proxy\n\nprovider:\n  name: aws\n  runtime: python3.11\n  region: us-east-1\n  memorySize: 128\n  timeout: 30\n  environment:\n    GMAIL_CLIENT_ID: ${env:GMAIL_CLIENT_ID}\n    GMAIL_CLIENT_SECRET: ${env:GMAIL_CLIENT_SECRET}\n    GMAIL_REFRESH_TOKEN: ${env:GMAIL_REFRESH_TOKEN}\n    API_SECRET: ${env:API_SECRET}\n\nfunctions:\n  email-action:\n    handler: handler.email_action\n    events:\n      - http:\n          path: /email\n          method: post\n          cors: true\n\ncustom:\n  pythonRequirements:\n    slim: true\n",
+    "command": [
+      "status"
+    ],
+    "options": {},
+    "orgId": "xVJ0w16sHJY8R4P74F",
+    "orgName": "ryanauger95",
+    "userId": "s3DPFBw004FBP7J3qm",
+    "userName": "ryanauger95",
+    "serviceProviderAwsCfStackId": null,
+    "serviceProviderAwsCfStackCreated": null,
+    "serviceProviderAwsCfStackUpdated": null,
+    "serviceProviderAwsCfStackStatus": null,
+    "serviceProviderAwsCfStackOutputs": null
+  }
+}
