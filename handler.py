@@ -1,6 +1,16 @@
 import json
+import logging
 import os
 import requests
+
+# Logging
+LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO').upper()
+logger = logging.getLogger(__name__)
+logger.setLevel(getattr(logging, LOG_LEVEL, logging.INFO))
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('[%(levelname)s] %(message)s'))
+    logger.addHandler(handler)
 
 # Environment variables
 CLIENT_ID = os.environ.get('GMAIL_CLIENT_ID')
@@ -14,33 +24,93 @@ TOKEN_URL = 'https://oauth2.googleapis.com/token'
 
 def get_access_token():
     """Exchange refresh token for access token."""
+    logger.debug(f"Token exchange: client_id={CLIENT_ID[:8]}..., refresh_token={'set' if REFRESH_TOKEN else 'MISSING'}")
     response = requests.post(TOKEN_URL, data={
         'client_id': CLIENT_ID,
         'client_secret': CLIENT_SECRET,
         'refresh_token': REFRESH_TOKEN,
         'grant_type': 'refresh_token'
     })
+    if not response.ok:
+        logger.error(f"Token exchange failed: {response.status_code} {response.text}")
     response.raise_for_status()
+    logger.info("Access token obtained successfully")
     return response.json()['access_token']
 
 
-def modify_thread(thread_id, add_labels=None, remove_labels=None):
-    """Modify labels on a Gmail thread."""
-    access_token = get_access_token()
+def resolve_label(label, access_token):
+    """Resolve a human-readable label name to a Gmail label ID.
+
+    Built-in labels (INBOX, STARRED, UNREAD, etc.) pass through as-is.
+    Custom labels are looked up by name via the Gmail API.
+    Supports nested labels like 'Email Manager/Summary Only'.
+    """
+    # Gmail built-in label IDs are uppercase and match their names
+    builtin = {
+        'INBOX', 'STARRED', 'UNREAD', 'SENT', 'DRAFT', 'SPAM', 'TRASH',
+        'IMPORTANT', 'CHAT', 'CATEGORY_PERSONAL', 'CATEGORY_SOCIAL',
+        'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS',
+    }
+    if label.upper() in builtin:
+        return label.upper()
+
     headers = {'Authorization': f'Bearer {access_token}'}
-    
-    body = {}
-    if add_labels:
-        body['addLabelIds'] = add_labels
-    if remove_labels:
-        body['removeLabelIds'] = remove_labels
-    
-    response = requests.post(
-        f'{GMAIL_API_BASE}/threads/{thread_id}/modify',
-        headers=headers,
-        json=body
-    )
+    response = requests.get(f'{GMAIL_API_BASE}/labels', headers=headers)
     response.raise_for_status()
+    labels = response.json().get('labels', [])
+
+    # Try exact match on name first
+    for l in labels:
+        if l['name'] == label:
+            logger.debug(f"Label '{label}' resolved to ID '{l['id']}'")
+            return l['id']
+
+    # Try case-insensitive match
+    for l in labels:
+        if l['name'].lower() == label.lower():
+            logger.debug(f"Label '{label}' resolved (case-insensitive) to ID '{l['id']}'")
+            return l['id']
+
+    logger.error(f"Label '{label}' not found. Available: {[l['name'] for l in labels]}")
+    return None
+
+
+def modify_thread(thread_id, add_labels=None, remove_labels=None):
+    """Modify labels on a Gmail thread. Label names are auto-resolved to IDs."""
+    logger.debug(f"modify_thread: thread_id={thread_id}, add={add_labels}, remove={remove_labels}")
+    access_token = get_access_token()
+
+    # Resolve label names to IDs
+    resolved_add = []
+    if add_labels:
+        for label in add_labels:
+            label_id = resolve_label(label, access_token)
+            if label_id is None:
+                raise ValueError(f"Label not found: '{label}'")
+            resolved_add.append(label_id)
+
+    resolved_remove = []
+    if remove_labels:
+        for label in remove_labels:
+            label_id = resolve_label(label, access_token)
+            if label_id is None:
+                raise ValueError(f"Label not found: '{label}'")
+            resolved_remove.append(label_id)
+
+    headers = {'Authorization': f'Bearer {access_token}'}
+    body = {}
+    if resolved_add:
+        body['addLabelIds'] = resolved_add
+    if resolved_remove:
+        body['removeLabelIds'] = resolved_remove
+
+    url = f'{GMAIL_API_BASE}/threads/{thread_id}/modify'
+    logger.debug(f"POST {url} body={body}")
+    response = requests.post(url, headers=headers, json=body)
+    if not response.ok:
+        logger.error(f"Gmail API error: {response.status_code} {response.text}")
+    response.raise_for_status()
+    logger.info(f"Thread {thread_id} modified successfully")
     return response.json()
 
 
@@ -80,7 +150,7 @@ def api_docs(event, context):
   <tr><td><code>secret</code></td><td>string</td><td><span class="required">Required</span></td><td>API secret for authentication</td></tr>
   <tr><td><code>id</code></td><td>string</td><td><span class="required">Required</span></td><td>Gmail thread ID</td></tr>
   <tr><td><code>action</code></td><td>string</td><td><span class="required">Required</span></td><td>One of: <code>archive</code>, <code>unarchive</code>, <code>apply_label</code>, <code>remove_label</code></td></tr>
-  <tr><td><code>label</code></td><td>string</td><td><span class="conditional">Conditional</span></td><td>Required for <code>apply_label</code> and <code>remove_label</code></td></tr>
+  <tr><td><code>label</code></td><td>string</td><td><span class="conditional">Conditional</span></td><td>Required for <code>apply_label</code> and <code>remove_label</code>. Accepts label names (e.g. <code>Email Manager/Summary Only</code>) or built-in IDs (<code>STARRED</code>, <code>INBOX</code>, etc.)</td></tr>
 </table>
 
 <h2>Actions</h2>
@@ -153,7 +223,10 @@ def email_action(event, context):
     try:
         # Parse body
         body = json.loads(event.get('body', '{}'))
-        
+        safe_body = {k: v for k, v in body.items() if k != 'secret'}
+        logger.info(f"Request: action={body.get('action')}, thread={body.get('id')}")
+        logger.debug(f"Full request body (no secret): {safe_body}")
+
         # Auth check
         if body.get('secret') != API_SECRET:
             return {
@@ -218,12 +291,16 @@ def email_action(event, context):
         }
         
     except requests.exceptions.HTTPError as e:
+        error_body = e.response.text if e.response is not None else 'no response body'
+        status = e.response.status_code if e.response is not None else 'unknown'
+        logger.error(f"Gmail API HTTPError: status={status}, body={error_body}")
         return {
             'statusCode': 502,
             'headers': {'Content-Type': 'application/json'},
-            'body': json.dumps({'error': f'Gmail API error: {str(e)}'})
+            'body': json.dumps({'error': f'Gmail API error: {str(e)}', 'detail': error_body})
         }
     except Exception as e:
+        logger.error(f"Unexpected error: {e}", exc_info=True)
         return {
             'statusCode': 500,
             'headers': {'Content-Type': 'application/json'},

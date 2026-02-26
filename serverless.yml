@@ -11,6 +11,7 @@ provider:
     GMAIL_CLIENT_SECRET: ${env:GMAIL_CLIENT_SECRET}
     GMAIL_REFRESH_TOKEN: ${env:GMAIL_REFRESH_TOKEN}
     API_SECRET: ${env:API_SECRET}
+    LOG_LEVEL: ${env:LOG_LEVEL, 'INFO'}
 
 functions:
   email-action:
